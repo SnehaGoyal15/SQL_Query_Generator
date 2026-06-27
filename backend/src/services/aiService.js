@@ -6,6 +6,42 @@ import { parseSchema } from '../utils/schemaParser.js';
 const GEMINI_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions';
 const NO_SCHEMA_MESSAGE = 'No schema found. Please create a database and at least one table using CREATE TABLE before generating queries.';
 
+// ============================================
+// ROLE-BASED OPERATION RESTRICTIONS
+// ============================================
+const ROLE_ALLOWED_OPERATIONS = {
+  'GUEST': ['SELECT'],
+  'USER': ['SELECT', 'INSERT', 'UPDATE'],
+  'EMPLOYEE': ['SELECT', 'INSERT', 'UPDATE'],
+  'STUDENT': ['SELECT'],
+  'MANAGER': ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+  'ADMIN': ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER'],
+  'SUPER_ADMIN': ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'USE']
+};
+
+function isOperationAllowed(role, prompt) {
+  const normalizedRole = String(role || 'GUEST').toUpperCase();
+  const allowed = ROLE_ALLOWED_OPERATIONS[normalizedRole] || ROLE_ALLOWED_OPERATIONS['GUEST'];
+  
+  const lower = prompt.toLowerCase();
+  let operation = 'SELECT';
+  
+  if (/\binsert\b|\badd\b|\bcreate new\b/.test(lower)) operation = 'INSERT';
+  else if (/\bupdate\b|\bincrease\b|\bdecrease\b|\bset\b/.test(lower)) operation = 'UPDATE';
+  else if (/\bdelete\b|\bremove\b|\bdrop\b/.test(lower)) operation = 'DELETE';
+  else if (/\bcreate\s+table\b/.test(lower)) operation = 'CREATE';
+  else if (/\balter\s+table\b/.test(lower)) operation = 'ALTER';
+  else if (/\bdrop\s+table\b|\bdrop\s+database\b/.test(lower)) operation = 'DROP';
+  else if (/\buse\s+(database\s+)?/.test(lower)) operation = 'USE';
+  
+  return {
+    allowed: allowed.includes(operation),
+    operation,
+    allowedOperations: allowed
+  };
+}
+// ============================================
+
 function trimText(value) {
   return String(value || '').trim();
 }
@@ -87,11 +123,9 @@ function findTableByPrompt(prompt, tables = []) {
   const value = trimText(prompt).toLowerCase();
   if (!tables.length) return null;
 
-  // Try direct match
   const directMatch = tables.find((table) => value.includes(table.name.toLowerCase()));
   if (directMatch) return directMatch;
 
-  // Try keyword match
   const keywords = ['employee', 'student', 'customer', 'order', 'product', 'user', 'project', 'department'];
   for (const keyword of keywords) {
     if (value.includes(keyword)) {
@@ -126,6 +160,57 @@ function extractNumber(prompt, patterns = []) {
     }
   }
   return null;
+}
+
+function buildOperationRefusalResponse(prompt, context, role, operationCheck) {
+  const roleName = String(role || 'GUEST').toUpperCase();
+  return {
+    prompt: trimText(prompt),
+    generatedSQL: '',
+    sql: '',
+    operation: operationCheck.operation,
+    explanation: `${roleName} is not allowed to perform ${operationCheck.operation} operations. Allowed: ${operationCheck.allowedOperations.join(', ')}`,
+    alternatives: [],
+    tables: [],
+    columns: [],
+    estimatedColumns: 0,
+    analysis: {
+      rawSql: '',
+      operation: operationCheck.operation,
+      tables: [],
+      columns: [],
+      joins: [],
+      filters: [],
+      groupBy: [],
+      orderBy: [],
+      limit: null,
+      selectClause: '',
+      fromClause: '',
+      whereClause: '',
+      groupByClause: '',
+      orderByClause: '',
+      hasWhereClause: false,
+      hasJoinClause: false,
+      hasGroupBy: false,
+      hasOrderBy: false
+    },
+    impact: {
+      estimatedRows: 0,
+      riskLevel: 'high',
+      summary: `${roleName} is not allowed to perform ${operationCheck.operation} operations.`,
+      predictionSource: 'policy'
+    },
+    executionHints: [`${roleName} can only perform: ${operationCheck.allowedOperations.join(', ')}`],
+    schemaCatalog: [],
+    relationships: [],
+    database: context.database || null,
+    activeDatabase: context.database || null,
+    provider: 'system',
+    model: 'role-enforcement',
+    source: 'system',
+    refused: true,
+    refusalReason: `${roleName} is not allowed to perform ${operationCheck.operation} operations. Allowed: ${operationCheck.allowedOperations.join(', ')}`
+  };
 }
 
 function buildNoSchemaResponse(prompt, context = {}) {
@@ -181,7 +266,6 @@ function buildSchemaAwareSelectQuery(prompt, context = {}, schemaDetails) {
   const lower = trimText(prompt).toLowerCase();
   const tables = schemaDetails.tables;
 
-  // If no tables and not a CREATE TABLE/DATABASE prompt, reject
   if (!tables.length) {
     if (isDatabaseControlPrompt(prompt) && !isCreateTablePrompt(prompt)) {
       return `CREATE DATABASE ${normalizeIdentifier(context.database || 'my_database')};`;
@@ -199,7 +283,6 @@ function buildSchemaAwareSelectQuery(prompt, context = {}, schemaDetails) {
   const selectColumns = columns.includes('*') ? ['*'] : columns.slice(0, 4);
   const numericColumn = pickColumn(primaryTable, ['amount', 'salary', 'total', 'price', 'score', 'cgpa', 'count', 'value']) || getFirstColumn(primaryTable);
 
-  // Detect operation type
   if (/count/i.test(lower)) {
     return `SELECT COUNT(*) AS total_rows\nFROM ${primaryTable.name};`;
   }
@@ -246,18 +329,24 @@ function buildSchemaAwareSelectQuery(prompt, context = {}, schemaDetails) {
     return `DELETE FROM ${primaryTable.name}\nWHERE ${whereColumn} = ${whereValue};`;
   }
 
-  // Default SELECT
   const projection = selectColumns.length ? selectColumns.join(', ') : '*';
   return `SELECT ${projection}\nFROM ${primaryTable.name}\nLIMIT ${limit};`;
 }
 
 function buildLocalDraft(prompt, context = {}) {
   const schemaDetails = getSchemaDetails(context);
+  
+  // ===== ROLE CHECK =====
+  const role = context.role || 'GUEST';
+  const operationCheck = isOperationAllowed(role, prompt);
+  
+  if (!operationCheck.allowed) {
+    return buildOperationRefusalResponse(prompt, context, role, operationCheck);
+  }
+  // ===== END ROLE CHECK =====
 
-  // If no schema, reject unless it's a CREATE command
   if (!schemaDetails.tables.length) {
     if (isCreateTablePrompt(prompt)) {
-      // Allow CREATE TABLE even without schema
       const tableName = normalizeIdentifier(context.database || 'my_table');
       return {
         prompt: trimText(prompt),
@@ -464,7 +553,6 @@ async function callGemini(prompt, context, providerInfo) {
   const schemaDetails = getSchemaDetails(context);
   const schemaCatalog = schemaDetails.tables;
 
-  // Build the system prompt with schema context
   const systemPrompt = [
     'You are SQLGen AI, a SQL assistant that generates SQL based on the user\'s request.',
     '',
@@ -629,6 +717,15 @@ export async function generateSQLFromPrompt(prompt, context = {}) {
     return buildLocalDraft(normalizedPrompt, context);
   }
 
+  // ===== ROLE CHECK - ENFORCE BEFORE ANY GENERATION =====
+  const role = context.role || 'GUEST';
+  const operationCheck = isOperationAllowed(role, normalizedPrompt);
+  
+  if (!operationCheck.allowed) {
+    return buildOperationRefusalResponse(normalizedPrompt, context, role, operationCheck);
+  }
+  // ===== END ROLE CHECK =====
+
   // Check if we have schema
   if (!hasSchema(context) && !isDatabaseControlPrompt(normalizedPrompt)) {
     return buildNoSchemaResponse(normalizedPrompt, context);
@@ -656,6 +753,15 @@ export function generateAlternatives(prompt, context = {}) {
   const normalizedPrompt = trimText(prompt);
 
   if (!normalizedPrompt) return [];
+
+  // ===== ROLE CHECK FOR ALTERNATIVES =====
+  const role = context.role || 'GUEST';
+  const operationCheck = isOperationAllowed(role, normalizedPrompt);
+  
+  if (!operationCheck.allowed) {
+    return [];
+  }
+  // ===== END ROLE CHECK =====
 
   if (!hasSchema(context) && !isDatabaseControlPrompt(normalizedPrompt)) {
     return [];

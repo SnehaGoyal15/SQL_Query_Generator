@@ -9,7 +9,7 @@ export function requireRoles(...allowedRoles) {
     if (normalizedAllowedRoles.length > 0 && !normalizedAllowedRoles.includes(role)) {
       return res.status(403).json({
         success: false,
-        message: 'You do not have access to this resource.'
+        message: `Access denied. Required roles: ${allowedRoles.join(', ')}. Your role: ${role}`
       });
     }
 
@@ -24,10 +24,22 @@ export function requirePermission(permission) {
     if (!hasPermission(role, permission)) {
       return res.status(403).json({
         success: false,
-        message: 'Missing required permission.'
+        message: `Missing required permission: ${permission}`
       });
     }
 
     next();
   };
+}
+
+// Check if user has admin role
+export function requireAdmin(req, res, next) {
+  const role = normalizeRole(req.user?.role);
+  if (role !== 'ADMIN' && role !== 'SUPER_ADMIN') {
+    return res.status(403).json({
+      success: false,
+      message: 'Admin privileges required.'
+    });
+  }
+  next();
 }

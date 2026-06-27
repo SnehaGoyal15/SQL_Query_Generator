@@ -24,6 +24,7 @@ export default function AppRoutes() {
       <Route path="/register" element={<PublicLayout><Register /></PublicLayout>} />
       <Route path="/verify-register-otp" element={<PublicLayout><VerifyRegisterOtp /></PublicLayout>} />
       <Route path="/verify-login-otp" element={<PublicLayout><VerifyLoginOtp /></PublicLayout>} />
+      
       <Route
         path="/dashboard"
         element={

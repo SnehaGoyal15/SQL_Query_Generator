@@ -32,6 +32,8 @@ export async function recordHistory(entry) {
     database: String(entry.database || ''),
     dialect: String(entry.dialect || ''),
     status: String(entry.status || 'draft'),
+    refused: Boolean(entry.refused || false),
+    refusalReason: String(entry.refusalReason || ''),
     metadata: entry.metadata || {}
   };
 
@@ -45,7 +47,8 @@ export async function recordHistory(entry) {
     return serializeHistory(saved);
   } catch (error) {
     console.error('[history] MongoDB save failed:', error?.message || error);
-    throw new Error('Unable to save history: ' + (error?.message || 'unknown error'));
+    // Don't throw - just log the error
+    return null;
   }
 }
 
@@ -80,7 +83,7 @@ export async function updateHistory(id, updates = {}) {
     return doc ? serializeHistory(doc) : null;
   } catch (error) {
     console.error('[history] MongoDB update failed:', error?.message || error);
-    throw new Error('Unable to update history: ' + (error?.message || 'unknown error'));
+    return null;
   }
 }
 
@@ -96,7 +99,7 @@ export async function listHistory({ userId = null } = {}) {
     return items.map(serializeHistory);
   } catch (error) {
     console.error('[history] MongoDB read failed:', error?.message || error);
-    throw new Error('Unable to load history: ' + (error?.message || 'unknown error'));
+    return [];
   }
 }
 
@@ -111,6 +114,6 @@ export async function getHistoryById(id) {
     return item ? serializeHistory(item) : null;
   } catch (error) {
     console.error('[history] MongoDB item lookup failed:', error?.message || error);
-    throw new Error('Unable to load history item: ' + (error?.message || 'unknown error'));
+    return null;
   }
 }

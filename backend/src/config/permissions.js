@@ -26,11 +26,7 @@ export const roles = {
 
 export function normalizeRole(role) {
   const cleaned = String(role || '').trim().toLowerCase();
-
-  if (!cleaned) {
-    return roles.guest;
-  }
-
+  if (!cleaned) return roles.guest;
   return ROLE_ALIASES.get(cleaned) || cleaned.toUpperCase().replace(/\s+/g, '_');
 }
 
@@ -43,3 +39,39 @@ export const rolePermissions = {
   [roles.admin]: ['generate-sql', 'view-history', 'explain-sql', 'manage-users', 'manage-schema'],
   [roles.superAdmin]: ['*']
 };
+
+// Role display names
+export const ROLE_LABELS = {
+  [roles.guest]: 'Guest',
+  [roles.user]: 'User',
+  [roles.employee]: 'Employee',
+  [roles.student]: 'Student',
+  [roles.manager]: 'Manager',
+  [roles.admin]: 'Admin',
+  [roles.superAdmin]: 'Super Admin'
+};
+
+// Role descriptions
+export const ROLE_DESCRIPTIONS = {
+  [roles.guest]: 'Limited preview mode - SELECT only',
+  [roles.user]: 'Standard user - SELECT, INSERT, UPDATE',
+  [roles.employee]: 'Employee access - SELECT, INSERT, UPDATE',
+  [roles.student]: 'Student access - SELECT only',
+  [roles.manager]: 'Manager access - SELECT, INSERT, UPDATE, DELETE',
+  [roles.admin]: 'Admin access - Full CRUD + schema management',
+  [roles.superAdmin]: 'Super Admin - Full access including DROP'
+};
+
+// Operations allowed per role
+export const ROLE_OPERATIONS = {
+  [roles.guest]: ['SELECT'],
+  [roles.user]: ['SELECT', 'INSERT', 'UPDATE'],
+  [roles.employee]: ['SELECT', 'INSERT', 'UPDATE'],
+  [roles.student]: ['SELECT'],
+  [roles.manager]: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+  [roles.admin]: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER'],
+  [roles.superAdmin]: ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'CREATE', 'ALTER', 'DROP', 'USE']
+};
+
+// Allowed registration roles
+export const ALLOWED_REGISTRATION_ROLES = [roles.user, roles.admin];

@@ -33,16 +33,6 @@ import { executeSql, generateSql } from '../services/sqlService.js';
 import { GUEST_QUERY_LIMIT, addGuestQuery, readGuestWorkspace } from '../utils/guestWorkspace.js';
 import { parseSchemaPreview } from '../utils/schemaPreview.js';
 
-const ROLE_OPTIONS = [
-  { value: 'GUEST', label: 'Guest', description: 'Preview mode for visitors.' },
-  { value: 'USER', label: 'User', description: 'Balanced defaults for standard query drafting.' },
-  { value: 'EMPLOYEE', label: 'Employee', description: 'Own data access for account-level work.' },
-  { value: 'STUDENT', label: 'Student', description: 'Read-only query drafting for SELECT queries.' },
-  { value: 'MANAGER', label: 'Manager', description: 'Department operations and team workflows.' },
-  { value: 'ADMIN', label: 'Admin', description: 'Broader simulated context for administrative tasks.' },
-  { value: 'SUPER_ADMIN', label: 'Super Admin', description: 'Expanded context for advanced scenarios.' }
-];
-
 const EXAMPLE_PROMPTS = [
   'Show all employees whose salary is greater than 50000.',
   'Find the top 5 students with the highest CGPA.',
@@ -157,11 +147,29 @@ function normalizeGeneratedResponse(data, fallbackSchema = []) {
 }
 
 function getRoleLabel(role) {
-  return ROLE_OPTIONS.find((item) => item.value === role)?.label || 'Guest';
+  const labels = {
+    'GUEST': 'Guest',
+    'USER': 'User',
+    'EMPLOYEE': 'Employee',
+    'STUDENT': 'Student',
+    'MANAGER': 'Manager',
+    'ADMIN': 'Admin',
+    'SUPER_ADMIN': 'Super Admin'
+  };
+  return labels[role] || 'Guest';
 }
 
 function getRoleDescription(role) {
-  return ROLE_OPTIONS.find((item) => item.value === role)?.description || 'Preview mode.';
+  const descriptions = {
+    'GUEST': 'Limited preview mode.',
+    'USER': 'Balanced defaults for standard query drafting.',
+    'EMPLOYEE': 'Own data access for account-level work.',
+    'STUDENT': 'Read-only query drafting for SELECT queries.',
+    'MANAGER': 'Department operations and team workflows.',
+    'ADMIN': 'Broader simulated context for administrative tasks.',
+    'SUPER_ADMIN': 'Expanded context for advanced scenarios.'
+  };
+  return descriptions[role] || 'Preview mode.';
 }
 
 function buildConnectionPayload(connection, databaseName) {
@@ -322,29 +330,32 @@ export default function HomeWorkspace() {
       setConnection((current) => ({ ...current, database: resolvedDatabase }));
       setCurrentHistoryId(null);
 
+      // Build history entry - allow empty generatedSQL for refused queries
       const historyEntry = {
         id: createId(),
         prompt: trimmedPrompt,
-        generatedSQL: normalized.generatedSQL,
-        explanation: normalized.explanation,
+        generatedSQL: normalized.generatedSQL || '',  // Allow empty for refused
+        explanation: normalized.explanation || '',
         createdAt: new Date().toISOString(),
         role: currentRole,
         database: trimmedDatabase || 'User database',
-        operationType: normalized.operation,
+        operationType: normalized.operation || 'REJECTED',
         executedSQL: '',
         executionStatus: normalized.refused ? 'refused' : 'draft',
         executionTimeMs: null,
-        executionSummary: normalized.refused ? normalized.refusalReason : normalized.explanation,
+        executionSummary: normalized.refused ? (normalized.refusalReason || 'Request refused.') : (normalized.explanation || ''),
+        refused: normalized.refused || false,
+        refusalReason: normalized.refusalReason || '',
         metadata: {
           dialect,
           schema: trimmedSchema,
-          tables: normalized.tables,
-          columns: normalized.columns,
-          impact: normalized.impact,
-          executionHints: normalized.executionHints,
-          refused: normalized.refused,
-          refusalReason: normalized.refusalReason,
-          policy: normalized.policy
+          tables: normalized.tables || [],
+          columns: normalized.columns || [],
+          impact: normalized.impact || null,
+          executionHints: normalized.executionHints || [],
+          refused: normalized.refused || false,
+          refusalReason: normalized.refusalReason || '',
+          policy: normalized.policy || null
         }
       };
 
@@ -355,7 +366,8 @@ export default function HomeWorkspace() {
           setCurrentHistoryId(savedEntry.id);
           setHistoryItems((current) => [savedEntry, ...current.filter((item) => item.id !== savedEntry.id)].slice(0, 10));
         } catch (error) {
-          toast.error(error.message || 'Query generated, but history could not be saved.');
+          // Don't show error for history save failure - it's not critical
+          console.warn('History save failed:', error);
         }
       } else {
         const nextWorkspace = addGuestQuery(historyEntry);
@@ -463,7 +475,7 @@ export default function HomeWorkspace() {
     } catch (error) {
       if (isAuthenticated && currentHistoryId) {
         try {
-      const failedHistory = await updateHistoryEntry(currentHistoryId, {
+          const failedHistory = await updateHistoryEntry(currentHistoryId, {
             executedSQL: selectedSql,
             executionStatus: 'failed',
             executionTimeMs: null,
@@ -1258,4 +1270,18 @@ function NavButton({ icon, children, active = false, onClick }) {
 
 function scrollToSection(id) {
   document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function DetailList({ label, items = [] }) {
+  if (!items.length) return null;
+  return (
+    <div>
+      <div className="mini-label" style={{ marginBottom: '0.55rem' }}>{label}</div>
+      <div className="chip-cloud">
+        {items.map((item) => (
+          <span key={item} className="chip">{item}</span>
+        ))}
+      </div>
+    </div>
+  );
 }

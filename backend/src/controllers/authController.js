@@ -7,6 +7,9 @@ import { normalizeRole, roles } from '../config/permissions.js';
 
 const OTP_TTL_MS = 10 * 60 * 1000;
 
+// Allowed roles during registration - ONLY USER and ADMIN
+const ALLOWED_REGISTRATION_ROLES = new Set([roles.user, roles.admin]);
+
 function normalizeEmail(email) {
   return String(email || '').trim().toLowerCase();
 }
@@ -28,6 +31,11 @@ function createOtpExpiry() {
   return new Date(Date.now() + OTP_TTL_MS);
 }
 
+function isValidRegistrationRole(role) {
+  const normalized = normalizeRole(role);
+  return ALLOWED_REGISTRATION_ROLES.has(normalized);
+}
+
 async function sendOtpEmail(user, subject) {
   const otp = generateOtp();
   user.otp = otp;
@@ -44,9 +52,7 @@ async function sendOtpEmail(user, subject) {
 }
 
 function serializeUser(user) {
-  if (!user) {
-    return null;
-  }
+  if (!user) return null;
 
   return {
     id: String(user._id || user.id || ''),
@@ -59,12 +65,21 @@ function serializeUser(user) {
 
 export async function registerUser(req, res, next) {
   try {
-    const { name, email, password } = req.body || {};
+    const { name, email, password, role } = req.body || {};
 
     if (!name || !email) {
       return res.status(400).json({
         success: false,
         message: 'Name and email are required.'
+      });
+    }
+
+    // Validate role - only USER or ADMIN allowed during registration
+    const requestedRole = role || roles.user;
+    if (!isValidRegistrationRole(requestedRole)) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid role. Registration only allows: ${Array.from(ALLOWED_REGISTRATION_ROLES).join(', ')}`
       });
     }
 
@@ -76,13 +91,17 @@ export async function registerUser(req, res, next) {
       user = new User({
         name: normalizeName(name) || deriveNameFromEmail(normalizedEmail),
         email: normalizedEmail,
-        role: roles.user,
+        role: normalizeRole(requestedRole),
         isVerified: false
       });
     } else {
+      // Update existing user but keep their role if already set
       user.name = normalizeName(name) || user.name || deriveNameFromEmail(normalizedEmail);
-      user.role = normalizeRole(user.role || roles.user);
       user.isVerified = false;
+      // Only update role if the user doesn't have one or if it's still the default
+      if (!user.role || user.role === roles.guest) {
+        user.role = normalizeRole(requestedRole);
+      }
     }
 
     if (password) {
@@ -96,7 +115,8 @@ export async function registerUser(req, res, next) {
       message: 'Registration started. Verification code generated.',
       data: {
         email: normalizedEmail,
-        role: normalizeRole(user.role || roles.user)
+        role: normalizeRole(user.role || roles.user),
+        name: user.name
       }
     });
   } catch (error) {

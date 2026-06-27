@@ -6,42 +6,9 @@ function stripIdentifier(value) {
 
 function normalizeTableName(value) {
   const cleaned = stripIdentifier(value);
-  if (!cleaned) {
-    return '';
-  }
-
+  if (!cleaned) return '';
   const parts = cleaned.split('.');
   return stripIdentifier(parts[parts.length - 1]);
-}
-
-function splitTopLevel(text) {
-  const parts = [];
-  let current = '';
-  let depth = 0;
-
-  for (let index = 0; index < text.length; index += 1) {
-    const char = text[index];
-
-    if (char === '(') {
-      depth += 1;
-    } else if (char === ')' && depth > 0) {
-      depth -= 1;
-    }
-
-    if (char === ',' && depth === 0) {
-      parts.push(current.trim());
-      current = '';
-      continue;
-    }
-
-    current += char;
-  }
-
-  if (current.trim()) {
-    parts.push(current.trim());
-  }
-
-  return parts;
 }
 
 function tryParseJson(value) {
@@ -53,26 +20,13 @@ function tryParseJson(value) {
 }
 
 function normalizeColumns(columns) {
-  if (!Array.isArray(columns)) {
-    return [];
-  }
-
+  if (!Array.isArray(columns)) return [];
   return [...new Set(columns.map((column) => String(column || '').trim()).filter(Boolean))];
-}
-
-function splitColumnList(value) {
-  return String(value || '')
-    .split(',')
-    .map((item) => normalizeTableName(item))
-    .filter(Boolean);
 }
 
 export function extractDatabaseName(statement) {
   const normalized = String(statement || '').trim();
-
-  if (!normalized) {
-    return '';
-  }
+  if (!normalized) return '';
 
   const createMatch = normalized.match(/CREATE\s+DATABASE(?:\s+IF\s+NOT\s+EXISTS)?\s+([`"[\]\w.-]+)/i);
   if (createMatch?.[1]) {
@@ -87,34 +41,12 @@ export function extractDatabaseName(statement) {
   return '';
 }
 
-function parseRelationships(statement, tableName) {
-  const normalized = String(statement || '').trim();
-
-  if (!normalized) {
-    return [];
-  }
-
-  const relationships = [];
-  const relationRegex = /FOREIGN\s+KEY\s*\(([^)]+)\)\s*REFERENCES\s+([`"[\]\w.]+)\s*\(([^)]+)\)/gi;
-  let match;
-
-  while ((match = relationRegex.exec(normalized))) {
-    relationships.push({
-      fromTable: tableName,
-      fromColumns: splitColumnList(match[1]),
-      toTable: normalizeTableName(match[2]),
-      toColumns: splitColumnList(match[3]),
-      rawSql: normalized
-    });
-  }
-
-  return relationships;
-}
-
+// ===== SIMPLER: Extract columns by splitting on comma at the top level =====
 function parseCreateTableStatement(statement) {
   const normalized = String(statement || '').trim();
+  
   const match = normalized.match(
-    /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"[\]\w.]+)\s*\(([\s\S]*)\)\s*;?$/i
+    /CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([`"[\]\w.]+)\s*\(([\s\S]*?)\)\s*;?$/i
   );
 
   if (!match) {
@@ -128,24 +60,47 @@ function parseCreateTableStatement(statement) {
     return null;
   }
 
-  const columns = splitTopLevel(body)
-    .filter((item) => item && !/^(PRIMARY|FOREIGN|UNIQUE|CHECK|CONSTRAINT|INDEX|KEY)\b/i.test(item))
-    .map((item) => normalizeTableName(item.split(/\s+/)[0]))
-    .filter(Boolean);
+  // ===== SIMPLE APPROACH: Find all column names using regex =====
+  // Match patterns like: `id INT`, `name VARCHAR(255)`, `salary DECIMAL(10,2)`
+  // The column name is the first word before any space, (, or comma
+  const columnRegex = /(?:^|,)\s*([`"']?)([a-zA-Z_][a-zA-Z0-9_]*)\1\s+(?:[a-zA-Z_][a-zA-Z0-9_()]*\s*\([^)]*\)|[a-zA-Z_][a-zA-Z0-9_()]*)/gi;
+  const columns = [];
+  let colMatch;
+  
+  // Reset regex and find all matches
+  const regex = /(?:^|,)\s*([`"']?)([a-zA-Z_][a-zA-Z0-9_]*)\1\s+(?:[a-zA-Z_][a-zA-Z0-9_()]*\s*\([^)]*\)|[a-zA-Z_][a-zA-Z0-9_()]*)/gi;
+  while ((colMatch = regex.exec(body)) !== null) {
+    columns.push(colMatch[2]);
+  }
+
+  // If no columns found with the above method, try a simpler approach
+  if (columns.length === 0) {
+    // Split by comma and extract the first word of each part
+    const parts = body.split(',');
+    for (const part of parts) {
+      const trimmed = part.trim();
+      // Skip constraints
+      if (/^(PRIMARY|FOREIGN|UNIQUE|CHECK|CONSTRAINT|INDEX|KEY)\b/i.test(trimmed)) {
+        continue;
+      }
+      // Extract the first word (column name)
+      const nameMatch = trimmed.match(/^[`"']?([a-zA-Z_][a-zA-Z0-9_]*)[`"']?/);
+      if (nameMatch) {
+        columns.push(nameMatch[1]);
+      }
+    }
+  }
 
   return {
     name: tableName,
     columns: normalizeColumns(columns),
-    relationships: parseRelationships(normalized, tableName),
     rawSql: normalized
   };
 }
 
 function parseCreateTableSql(schemaText) {
   const source = String(schemaText || '').trim();
-  if (!source) {
-    return [];
-  }
+  if (!source) return [];
 
   const statements = source.match(/CREATE\s+TABLE[\s\S]*?\)\s*;?/gi) || [];
   const candidates = statements.length ? statements : [source];
@@ -154,9 +109,7 @@ function parseCreateTableSql(schemaText) {
 }
 
 function normalizeEntry(entry) {
-  if (!entry) {
-    return null;
-  }
+  if (!entry) return null;
 
   if (typeof entry === 'string') {
     return {
@@ -186,7 +139,6 @@ export function parseSchema(schema) {
 
   if (typeof schema === 'string') {
     const text = schema.trim();
-
     if (!text) {
       return {
         database: '',
@@ -200,19 +152,13 @@ export function parseSchema(schema) {
       return parseSchema(parsedJson);
     }
 
-    const statements = text
-      .split(/;\s*(?=CREATE\s+TABLE|CREATE\s+DATABASE|USE\s+)/i)
-      .map((item) => item.trim())
-      .filter(Boolean);
-
     const tables = parseCreateTableSql(text);
-    const relationships = tables.flatMap((table) => Array.isArray(table.relationships) ? table.relationships : []);
-    const database = statements.reduce((currentDatabase, statement) => extractDatabaseName(statement) || currentDatabase, '');
-
+    const database = extractDatabaseName(text) || '';
+    
     return {
       database,
       tables,
-      relationships
+      relationships: []
     };
   }
 
@@ -237,26 +183,16 @@ export function parseSchema(schema) {
     return {
       database: normalizeTableName(schema.database || schema.activeDatabase || parsed.database || ''),
       tables: parsed.tables,
-      relationships: parsed.relationships
+      relationships: parsed.relationships || []
     };
   }
 
   if (Array.isArray(schema.tables)) {
     const parsedTables = schema.tables.map(normalizeEntry).filter((item) => item?.name);
-    const relationships = Array.isArray(schema.relationships)
-      ? schema.relationships.map((item) => ({
-          fromTable: normalizeTableName(item.fromTable || item.sourceTable || item.table || ''),
-          fromColumns: normalizeColumns(item.fromColumns || item.sourceColumns || item.columns || []),
-          toTable: normalizeTableName(item.toTable || item.targetTable || item.referenceTable || ''),
-          toColumns: normalizeColumns(item.toColumns || item.targetColumns || item.references || []),
-          rawSql: String(item.rawSql || '').trim()
-        })).filter((item) => item.fromTable || item.toTable)
-      : [];
-
     return {
       database: normalizeTableName(schema.database || schema.activeDatabase || ''),
       tables: parsedTables,
-      relationships
+      relationships: []
     };
   }
 
@@ -279,6 +215,6 @@ export function parseSchema(schema) {
         columns: normalizeColumns(columns)
       }))
       .filter((item) => item.name),
-    relationships: Array.isArray(schema.relationships) ? schema.relationships : []
+    relationships: []
   };
 }
