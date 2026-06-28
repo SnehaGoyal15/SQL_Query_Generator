@@ -175,15 +175,15 @@ vercel --prod
 
 ## 📸 Screenshots
 
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM" src="https://github.com/user-attachments/assets/ac0294e2-3ff7-417d-9a99-573b6741ed8e" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (1)" src="https://github.com/user-attachments/assets/37896908-575b-4739-82ae-51fe1eda19a4" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (1)" src="https://github.com/user-attachments/assets/37896908-575b-4739-82ae-51fe1eda19a4" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (2)" src="https://github.com/user-attachments/assets/f7fddae9-858f-4670-8942-7243c2d6f916" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM" src="https://github.com/user-attachments/assets/d7fea5a8-3b5a-4666-b078-90f717c2d490" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM (1)" src="https://github.com/user-attachments/assets/681b92d1-f953-4f1a-ae41-779210c38dc3" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM (2)" src="https://github.com/user-attachments/assets/9f1cf795-f4f9-4683-8650-33fa4240eeb1" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 44 PM" src="https://github.com/user-attachments/assets/6c6f92c2-aba5-4ce4-81cb-ea389ee737e7" />
-<img width="200" height="600" alt="WhatsApp Image 2026-06-28 at 10 35 44 PM (1)" src="https://github.com/user-attachments/assets/a2adbac8-dca2-4c41-b00c-6f342f1c6da3" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM" src="https://github.com/user-attachments/assets/ac0294e2-3ff7-417d-9a99-573b6741ed8e" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (1)" src="https://github.com/user-attachments/assets/37896908-575b-4739-82ae-51fe1eda19a4" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (1)" src="https://github.com/user-attachments/assets/37896908-575b-4739-82ae-51fe1eda19a4" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 42 PM (2)" src="https://github.com/user-attachments/assets/f7fddae9-858f-4670-8942-7243c2d6f916" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM" src="https://github.com/user-attachments/assets/d7fea5a8-3b5a-4666-b078-90f717c2d490" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM (1)" src="https://github.com/user-attachments/assets/681b92d1-f953-4f1a-ae41-779210c38dc3" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 43 PM (2)" src="https://github.com/user-attachments/assets/9f1cf795-f4f9-4683-8650-33fa4240eeb1" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 44 PM" src="https://github.com/user-attachments/assets/6c6f92c2-aba5-4ce4-81cb-ea389ee737e7" />
+<img width="200" height="400" alt="WhatsApp Image 2026-06-28 at 10 35 44 PM (1)" src="https://github.com/user-attachments/assets/a2adbac8-dca2-4c41-b00c-6f342f1c6da3" />
 
 
 ---
